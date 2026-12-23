@@ -1,6 +1,7 @@
 from django.test import TestCase, Client
 from .models import *
 from django.contrib.auth.hashers import make_password
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 from datetime import date, time
 from unittest.mock import patch
@@ -19,14 +20,10 @@ class TestModels(TestCase):
         self.assertTrue(isinstance(rol_model, Rol))
 
 
-    # Prueba fallida para el modelo (tabla) Rol, en este caso se intenta crear un rol con un valor numérico 
-    # en lugar de string que es el tipo de dato definido y se verifica que no se haya creado mostrando un error
-    def test_model_rol_fallido(self):
-        rol_model = Rol.objects.create(
-            rol = 1234
-        )
-        self.assertEqual(str(rol_model), 1234)
-        self.assertTrue(isinstance(rol_model, Rol))
+    # Un rol sin nombre no es válido y debe rechazarse.
+    def test_model_rol_rechaza_nombre_vacio(self):
+        with self.assertRaises(ValidationError):
+            Rol(rol="").full_clean()
 
 
 # Se definen datos de prueba para testear el login de usuarios, en este caso creando un usuario test con rol de cliente y campos necesarios.
@@ -58,24 +55,23 @@ class TestLogin(TestCase):
         self.assertIn("rol", session)
 
 
-    # Prueba fallida para el login de usuario, en este caso se intenta iniciar sesión con credenciales incorrectas y se valida que no 
-    # inicio sesion correctamente mostrando el error.
+    # Con credenciales incorrectas no debe iniciarse la sesión: ni con un usuario
+    # que no existe, ni con uno real y la contraseña equivocada.
     def test_login_fallido(self):
-        response = self.client.post(
-            reverse("login"),
-            {"usuario": "fallo", "password": "fallo"},
-            follow=True
-        )
-        session = self.client.session
+        for usuario, password in (("fallo", "fallo"), ("testuser", "fallo")):
+            with self.subTest(usuario=usuario):
+                response = self.client.post(
+                    reverse("login"),
+                    {"usuario": usuario, "password": password},
+                    follow=True
+                )
+                self.assertRedirects(response, reverse("login"))
+                self.assertContains(response, "Nombre de usuario o contraseña incorrectos.")
+                self.assertNotIn("usuario_id", self.client.session)
+                self.assertNotIn("rol", self.client.session)
 
-        self.assertEqual(response.status_code, 200)
 
-        self.assertIn("usuario_id", session)
-        self.assertIn("usuario_nombre", session)
-        self.assertIn("rol", session)
-
-
-    # Prueba de acceso al panel de administración sin permisos, en este caso se intenta acceder al panel sin haber iniciado sesión y muestra un error
+    # Prueba de acceso al panel de administración sin permisos, en este caso se intenta acceder al panel sin haber iniciado sesión y se redirige al login
     def test_acceso_panel_admin_sin_permisos(self):
         response = self.client.get(reverse("panel_admin"), follow=True)
         self.assertRedirects(response, "/login/")
