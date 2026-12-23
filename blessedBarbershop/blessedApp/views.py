@@ -246,6 +246,7 @@ def crearUsuario(request):
     return render(request, 'blessedApp/crear_usuarios.html', data)
 
 
+@rol_requerido(['Administrador'])
 def editarUsuario(request, id):
     usuario_id = request.session.get('usuario_id')
     if not usuario_id:
@@ -339,6 +340,14 @@ def crearDisponibilidad(request):
     return render(request, 'blessedApp/crear_disponibilidades.html', data)
 
 
+def obtener_disponibilidad(request, id):
+    """El administrador accede a todas; el barbero, sólo a las suyas."""
+    if request.session.get('rol') == 'Administrador':
+        return get_object_or_404(Disponibilidad, id=id)
+    return get_object_or_404(Disponibilidad, id=id, barbero_id=request.session.get('usuario_id'))
+
+
+@rol_requerido(['Administrador', 'Barbero'])
 def editarDisponibilidad(request, id):
     usuario_id = request.session.get('usuario_id')
     if not usuario_id:
@@ -346,7 +355,7 @@ def editarDisponibilidad(request, id):
         return redirect('login')
 
     usuario = Usuario.objects.get(id=usuario_id)
-    disponibilidad = Disponibilidad.objects.get(id=id)
+    disponibilidad = obtener_disponibilidad(request, id)
 
     # Pasamos el usuario al formulario
     if request.method == 'POST':
@@ -374,13 +383,14 @@ def editarDisponibilidad(request, id):
     return render(request, 'blessedApp/crear_disponibilidades.html', data)
 
 
+@rol_requerido(['Administrador', 'Barbero'])
 def eliminarDisponibilidad(request, id):
     usuario_id = request.session.get('usuario_id')
     if not usuario_id:
         messages.error(request, "Debe iniciar sesión para acceder.")
         return redirect('login')
 
-    disponibilidad = Disponibilidad.objects.get(id=id)
+    disponibilidad = obtener_disponibilidad(request, id)
     disponibilidad.delete()
     return HttpResponseRedirect(reverse('verDisponibilidades'))
 
@@ -521,7 +531,7 @@ def eliminarReservaCliente(request, id):
         messages.error(request, "Debe iniciar sesión para acceder.")
         return redirect('login')
 
-    reserva = Reserva.objects.get(id=id)
+    reserva = get_object_or_404(Reserva, id=id, cliente_id=usuario_id)
     reserva.liberar_disponibilidad()
     reserva.delete()
     return HttpResponseRedirect(reverse('verReservasCliente'))
@@ -534,7 +544,7 @@ def eliminarReservaBarbero(request, id):
         messages.error(request, "Debe iniciar sesión para acceder.")
         return redirect('login')
 
-    reserva = Reserva.objects.get(id=id)
+    reserva = get_object_or_404(Reserva, id=id, barbero_id=usuario_id)
     reserva.liberar_disponibilidad()
     reserva.delete()
     return HttpResponseRedirect(reverse('verReservasBarbero'))
@@ -625,7 +635,7 @@ def editarReservaBarbero(request, id):
         messages.error(request, "Debe iniciar sesión para acceder.")
         return redirect('login')
 
-    reserva = Reserva.objects.get(id=id)
+    reserva = get_object_or_404(Reserva, id=id, barbero_id=usuario_id)
     reservaForm = ReservaForm(instance=reserva, editar=True, solo_estado=True)
 
     if request.method == 'POST':
